@@ -1,4 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -30,6 +35,14 @@ import {
   isDemo,
 } from "./store";
 import { Setup, Score, Login } from "./Forms";
+import {
+  language,
+  roundLabel,
+  subscribeLanguage,
+  t,
+  translateError,
+} from "./language.js";
+import { LanguageSelect } from "./LanguageSelect.jsx";
 import "./style.css";
 
 const publicId = new URLSearchParams(location.search).get("t");
@@ -48,14 +61,17 @@ const initials = (name) =>
     .join("") || "–";
 const dateLabel = (value) =>
   value
-    ? new Date(value.slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      })
+    ? new Date(value.slice(0, 10) + "T12:00:00").toLocaleDateString(
+        language(),
+        {
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        },
+      )
     : "";
 const gameLabel = (event) =>
-  event.bestOf === 3 ? "Best of three sets" : "Single set";
+  t(event.bestOf === 3 ? "Best of three sets" : "Single set");
 function Brand() {
   return (
     <div className="brand">
@@ -81,11 +97,14 @@ function CourtArt() {
     </div>
   );
 }
+function matchRound(match) {
+  return match.group == null ? roundLabel(match.round) : match.round;
+}
 function Badge({ done }) {
   return (
     <span className={"badge " + (done ? "complete" : "upcoming")}>
       <i />
-      {done ? "Completed" : "Upcoming"}
+      {t(done ? "Match completed" : "Upcoming match")}
     </span>
   );
 }
@@ -105,9 +124,9 @@ function PanelTitle({ icon: Icon, title, action, onClick }) {
     </div>
   );
 }
-function MatchList({ rows, event, onPick, admin }) {
+function MatchList({ rows, onPick, admin }) {
   if (!rows.length)
-    return <div className="empty">No matches in this view.</div>;
+    return <div className="empty">{t("No matches in this view.")}</div>;
   return (
     <div className="match-list">
       {rows.map((m) => (
@@ -118,11 +137,9 @@ function MatchList({ rows, event, onPick, admin }) {
           onClick={() => onPick(m)}
         >
           <div className="match-top">
-            <span className="meta">
-              {event.groups[m.group]?.name || m.round}
-            </span>
+            <span className="meta">{matchRound(m)}</span>
             {m.winner && !m.sets.length ? (
-              <span className="badge complete">Bye · advances</span>
+              <span className="badge complete">{t("Bye · advances")}</span>
             ) : (
               <Badge done={!!m.winner} />
             )}
@@ -132,10 +149,10 @@ function MatchList({ rows, event, onPick, admin }) {
               <span className={"avatar tint" + (((m.group ?? 1) + i) % 4)}>
                 {initials(n)}
               </span>
-              <strong>{n || (m.winner ? "Bye" : "To be decided")}</strong>
+              <strong>{n || t(m.winner ? "Bye" : "To be decided")}</strong>
               {m.winner === n && n && (
                 <span className="match-winner">
-                  <Check size={12} aria-hidden="true" /> Winner
+                  <Check size={12} aria-hidden="true" /> {t("Winner")}
                 </span>
               )}
               <span className="scores">
@@ -154,7 +171,7 @@ function Table({ event, group, setGroup, compact = false }) {
   const rows = standings(event, group);
   return (
     <>
-      <div className="pills" aria-label="Group selection">
+      <div className="pills" aria-label={t("Group selection")}>
         {event.groups.map((g, i) => (
           <button
             key={i}
@@ -169,11 +186,15 @@ function Table({ event, group, setGroup, compact = false }) {
         <thead>
           <tr>
             <th>#</th>
-            <th>Player</th>
-            <th>W</th>
-            <th>L</th>
-            {!compact && <th>Sets ±</th>}
-            <th>Game ±</th>
+            <th>{t("Player")}</th>
+            <th title={t("Wins")} aria-label={t("Wins")}>
+              {t("W")}
+            </th>
+            <th title={t("Losses")} aria-label={t("Losses")}>
+              {t("L")}
+            </th>
+            {!compact && <th>{t("Sets ±")}</th>}
+            <th>{t("Game ±")}</th>
           </tr>
         </thead>
         <tbody>
@@ -187,7 +208,7 @@ function Table({ event, group, setGroup, compact = false }) {
               <td>
                 {r.name}
                 {i < event.advance && (
-                  <span className="sr-only"> · qualifying position</span>
+                  <span className="sr-only"> · {t("qualifying position")}</span>
                 )}
               </td>
               <td>{r.wins}</td>
@@ -203,12 +224,18 @@ function Table({ event, group, setGroup, compact = false }) {
       </table>
       <div className="table-foot">
         <span className="lime-dot" />
-        Top {event.advance} advance to the bracket
+        {t(
+          event.advance === 1
+            ? "The top player advances to the bracket"
+            : "Top {count} advance to the bracket",
+          { count: event.advance },
+        )}
       </div>
     </>
   );
 }
 function App() {
+  const locale = useSyncExternalStore(subscribeLanguage, language);
   const [admin, setAdmin] = useState(false),
     [events, setEvents] = useState([]),
     [event, setEvent] = useState(null),
@@ -223,7 +250,7 @@ function App() {
     [menu, setMenu] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(true),
-    [stamp, setStamp] = useState(""),
+    [stamp, setStamp] = useState(null),
     [copied, setCopied] = useState(false);
   const refreshSeq = useRef(0);
   async function refresh() {
@@ -238,12 +265,7 @@ function App() {
       setAdmin(a);
       setEvents(items);
       setEvent(chosen);
-      setStamp(
-        new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      );
+      setStamp(new Date());
       setError("");
       if (!a && !publicId) setModal("login");
     } catch (e) {
@@ -285,9 +307,7 @@ function App() {
     setEvent(saved);
     setEvents((old) => [saved, ...old.filter((x) => x.id !== saved.id)]);
     setModal("");
-    setStamp(
-      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    );
+    setStamp(new Date());
     if (modal !== "score") {
       setGroup(0);
       navigate(saved.started ? "Overview" : "Tournaments");
@@ -330,7 +350,7 @@ function App() {
   const sidebar = (
     <>
       <Brand />
-      <div className="rail-label">WORKSPACE</div>
+      <div className="rail-label">{t("WORKSPACE")}</div>
       <nav>
         {pages.map(([p, Icon]) => (
           <button
@@ -340,40 +360,45 @@ function App() {
             onClick={() => navigate(p)}
           >
             <Icon />
-            {p}
+            {t(p)}
           </button>
         ))}
       </nav>
       {admin && (
         <>
-          <div className="rail-label">MANAGEMENT</div>
+          <div className="rail-label">{t("MANAGEMENT")}</div>
           <nav>
             <button
               className={page === "Tournaments" ? "active" : ""}
               onClick={() => navigate("Tournaments")}
             >
               <Trophy />
-              Tournaments
+              {t("Tournaments")}
             </button>
           </nav>
         </>
       )}
+      <div className="rail-language">
+        <LanguageSelect />
+      </div>
       <div className="rail-bottom">
-        <div className="user-icon">{admin ? "TD" : "CL"}</div>
+        <div className="user-icon">{admin ? t("TD") : "CL"}</div>
         <div>
-          <b>{admin ? "Tournament desk" : "Courtline"}</b>
+          <b>{admin ? t("Tournament desk") : "Courtline"}</b>
           <small>
-            {admin
-              ? isDemo
-                ? "Local demo"
-                : "Organizer"
-              : "Public scoreboard"}
+            {t(
+              admin
+                ? isDemo
+                  ? "Local demo"
+                  : "Organizer"
+                : "Public scoreboard",
+            )}
           </small>
         </div>
         {admin && (
           <button
             className="icon-btn"
-            title="Sign out"
+            title={t("Sign out")}
             onClick={async () => {
               try {
                 await logout();
@@ -396,7 +421,7 @@ function App() {
       {menu && (
         <div className="mobile-drawer">
           <button
-            aria-label="Close menu"
+            aria-label={t("Close menu")}
             className="scrim"
             onClick={() => setMenu(false)}
           />
@@ -407,42 +432,42 @@ function App() {
         <header>
           <button
             className="mobile-toggle icon-btn"
-            aria-label="Open menu"
+            aria-label={t("Open menu")}
             onClick={() => setMenu(true)}
           >
             <Menu />
           </button>
           <span className="mobile-wordmark">Courtline.</span>
           <span className="crumb">
-            <span>Tournament desk</span>
+            <span>{t("Tournament desk")}</span>
             <ChevronRight size={14} />
-            <b>{page}</b>
+            <b>{t(page)}</b>
           </span>
           <div className="header-end">
             {playing && (
               <button
                 className="button"
-                aria-label={copied ? "Link copied" : "Share scoreboard"}
+                aria-label={t(copied ? "Link copied" : "Share scoreboard")}
                 onClick={share}
               >
                 {copied ? <Check /> : <Share2 />}
                 <span className="wide-caption">
-                  {copied ? "Link copied" : "Share scoreboard"}
+                  {t(copied ? "Link copied" : "Share scoreboard")}
                 </span>
                 <span className="phone-caption">
-                  {copied ? "Copied" : "Share"}
+                  {t(copied ? "Copied" : "Share")}
                 </span>
               </button>
             )}
             {admin && (
               <button
                 className="button primary"
-                aria-label="New tournament"
+                aria-label={t("New tournament")}
                 onClick={() => setModal("new")}
               >
                 <Plus />
-                <span className="wide-caption">New tournament</span>
-                <span className="phone-caption">New event</span>
+                <span className="wide-caption">{t("New tournament")}</span>
+                <span className="phone-caption">{t("New event")}</span>
               </button>
             )}
           </div>
@@ -450,27 +475,29 @@ function App() {
         <div className="content">
           {error && (
             <div className="error-bar" role="alert">
-              {error}
-              <button onClick={refresh}>Retry</button>
+              {translateError(error)}
+              <button onClick={refresh}>{t("Retry")}</button>
             </div>
           )}
           {busy ? (
-            <div className="empty">Loading tournament desk…</div>
+            <div className="empty">{t("Loading tournament desk…")}</div>
           ) : playing ? (
             <>
               <div className="page-intro">
                 <div className="eyebrow">
                   <span className="green-bar" />
-                  TOURNAMENT DESK
+                  {t("TOURNAMENT DESK")}
                 </div>
                 <h1>
-                  {page === "Overview"
-                    ? "Tournament overview"
-                    : page === "Matches"
-                      ? "Match center"
-                      : page === "Bracket"
-                        ? "Knockout bracket"
-                        : "Group standings"}
+                  {t(
+                    page === "Overview"
+                      ? "Tournament overview"
+                      : page === "Matches"
+                        ? "Match center"
+                        : page === "Bracket"
+                          ? "Knockout bracket"
+                          : "Group standings",
+                  )}
                 </h1>
               </div>
               <section className="hero">
@@ -478,7 +505,7 @@ function App() {
                 <div className="hero-text">
                   <span className="live">
                     <i />
-                    {final?.winner ? "COMPLETED" : "IN PROGRESS"}
+                    {t(final?.winner ? "COMPLETED" : "IN PROGRESS")}
                   </span>
                   <h2>{event.name}</h2>
                   <div className="details">
@@ -498,8 +525,9 @@ function App() {
                   <div className="hero-rule" />
                   <span className="hero-stage">
                     <span className="stage-dot" />
-                    {stage}
-                    <span className="sep">/</span>Singles
+                    {t(stage)}
+                    <span className="sep">/</span>
+                    {t("Singles")}
                     <span className="sep">/</span>
                     {gameLabel(event)}
                   </span>
@@ -508,7 +536,7 @@ function App() {
               {publicId && (
                 <nav
                   className="scoreboard-navigation"
-                  aria-label="Scoreboard views"
+                  aria-label={t("Scoreboard views")}
                 >
                   {pages.slice(1).map(([title, Icon]) => (
                     <button
@@ -517,7 +545,7 @@ function App() {
                       onClick={() => navigate(title)}
                     >
                       <Icon />
-                      {title}
+                      {t(title)}
                     </button>
                   ))}
                 </nav>
@@ -553,13 +581,13 @@ function App() {
                     ].map(([Icon, label, num, desc], i) => (
                       <div className="stat" key={label}>
                         <div>
-                          <span>{label}</span>
+                          <span>{t(label)}</span>
                           <span className={"stat-icon s" + i}>
                             <Icon size={17} />
                           </span>
                         </div>
                         <b>{num}</b>
-                        <small>{desc}</small>
+                        <small>{t(desc)}</small>
                       </div>
                     ))}
                   </div>
@@ -567,8 +595,8 @@ function App() {
                     <section className="panel">
                       <PanelTitle
                         icon={CircleDot}
-                        title="Match center"
-                        action="View all"
+                        title={t("Match center")}
+                        action={t("View all")}
                         onClick={() => navigate("Matches")}
                       />
                       <div className="tabs">
@@ -578,22 +606,21 @@ function App() {
                             className={filter === p ? "selected" : ""}
                             onClick={() => setFilter(p)}
                           >
-                            {p}
+                            {t(p)}
                           </button>
                         ))}
                       </div>
                       <MatchList
                         rows={list.slice(0, 2)}
-                        event={event}
                         admin={admin}
                         onPick={score}
                       />
                     </section>
                     <section className="panel standings">
                       <PanelTitle
-                        title="Group standings"
+                        title={t("Group standings")}
                         icon={ListOrdered}
-                        action="View all"
+                        action={t("View all")}
                         onClick={() => navigate("Standings")}
                       />
                       <Table
@@ -608,17 +635,19 @@ function App() {
               )}
               {page === "Overview" && sortedDone.length > 0 && (
                 <section className="panel lower activity">
-                  <PanelTitle title="Recent results" icon={Activity} />
+                  <PanelTitle title={t("Recent results")} icon={Activity} />
                   {sortedDone.slice(0, 3).map((m) => (
                     <div className="activity-row" key={m.id}>
                       <span className="activity-mark">
                         <Check size={15} />
                       </span>
                       <div>
-                        <b>{m.winner}</b> defeated{" "}
-                        {m.winner === m.a ? m.b : m.a}
+                        <b>{m.winner}</b>{" "}
+                        {t("defeated {opponent}", {
+                          opponent: m.winner === m.a ? m.b : m.a,
+                        })}
                         <small>
-                          {m.round} ·{" "}
+                          {matchRound(m)} ·{" "}
                           {m.sets
                             .map((pair) =>
                               (m.winner === m.a
@@ -635,13 +664,13 @@ function App() {
               )}
               {page === "Standings" && (
                 <section className="panel lower">
-                  <PanelTitle title="Group standings" icon={ListOrdered} />
+                  <PanelTitle title={t("Group standings")} icon={ListOrdered} />
                   <Table event={event} group={groupIndex} setGroup={setGroup} />
                 </section>
               )}
               {page === "Matches" && (
                 <section className="panel lower">
-                  <PanelTitle title="Matches" icon={CircleDot} />
+                  <PanelTitle title={t("Matches")} icon={CircleDot} />
                   <div className="match-filters">
                     <div className="tabs">
                       {["Upcoming", "Completed"].map((p) => (
@@ -650,15 +679,15 @@ function App() {
                           className={filter === p ? "selected" : ""}
                           onClick={() => setFilter(p)}
                         >
-                          {p}
+                          {t(p)}
                         </button>
                       ))}
                     </div>
                     <label className="search">
                       <Search size={15} />
                       <input
-                        placeholder="Find a player"
-                        aria-label="Find a player"
+                        placeholder={t("Find a player")}
+                        aria-label={t("Find a player")}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                       />
@@ -670,7 +699,6 @@ function App() {
                         .toLowerCase()
                         .includes(search.toLowerCase()),
                     )}
-                    event={event}
                     admin={admin}
                     onPick={score}
                   />
@@ -681,23 +709,22 @@ function App() {
                   <PanelTitle
                     title={
                       final?.winner
-                        ? "Champion · " + final.winner
-                        : "Knockout draw"
+                        ? t("Champion · {name}", { name: final.winner })
+                        : t("Knockout draw")
                     }
                     icon={Trophy}
                   />
                   {!groups.every((m) => m.winner) && (
                     <p className="muted">
-                      Qualifiers fill the draw when group play finishes.
+                      {t("Qualifiers fill the draw when group play finishes.")}
                     </p>
                   )}
                   <div className="rounds">
                     {[...new Set(knock.map((m) => m.round))].map((round) => (
                       <div key={round}>
-                        <h3>{round}</h3>
+                        <h3>{roundLabel(round)}</h3>
                         <MatchList
                           rows={knock.filter((m) => m.round === round)}
-                          event={event}
                           onPick={score}
                           admin={admin}
                         />
@@ -709,11 +736,17 @@ function App() {
               <footer>
                 <span>
                   <i />
-                  Updated {stamp}
+                  {stamp &&
+                    t("Updated {time}", {
+                      time: stamp.toLocaleTimeString(locale, {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }),
+                    })}
                 </span>
                 <button onClick={refresh}>
                   <RefreshCw size={13} />
-                  Refresh
+                  {t("Refresh")}
                 </button>
               </footer>
             </>
@@ -722,12 +755,12 @@ function App() {
               <div className="page-intro">
                 <div className="eyebrow">
                   <span className="green-bar" />
-                  TOURNAMENT DESK
+                  {t("TOURNAMENT DESK")}
                 </div>
-                <h1>Tournaments</h1>
+                <h1>{t("Tournaments")}</h1>
               </div>
               <section className="panel">
-                <PanelTitle title="Your tournaments" icon={Trophy} />
+                <PanelTitle title={t("Your tournaments")} icon={Trophy} />
                 {events.length ? (
                   events.map((e) => (
                     <button
@@ -738,8 +771,13 @@ function App() {
                       <div>
                         <strong>{e.name}</strong>
                         <small>
-                          {e.started ? "Started" : "Draft"} · {e.groups.length}{" "}
-                          groups
+                          {t(e.started ? "Started" : "Draft")} ·{" "}
+                          {t(
+                            e.groups.length === 1
+                              ? "{count} group"
+                              : "{count} groups",
+                            { count: e.groups.length },
+                          )}
                         </small>
                       </div>
                       <ChevronRight size={18} />
@@ -747,7 +785,9 @@ function App() {
                   ))
                 ) : (
                   <div className="empty">
-                    Create your first tournament to set up groups and players.
+                    {t(
+                      "Create your first tournament to set up groups and players.",
+                    )}
                   </div>
                 )}
               </section>
@@ -755,18 +795,22 @@ function App() {
           ) : (
             <section className="panel guest-empty">
               <Trophy />
-              <h1>{publicId ? "Scoreboard unavailable" : "Tournament desk"}</h1>
+              <h1>
+                {t(publicId ? "Scoreboard unavailable" : "Tournament desk")}
+              </h1>
               <p>
-                {publicId
-                  ? "Check the link or ask the organizer whether play has started."
-                  : "Sign in to manage your tournaments."}
+                {t(
+                  publicId
+                    ? "Check the link or ask the organizer whether play has started."
+                    : "Sign in to manage your tournaments.",
+                )}
               </p>
               {!publicId && (
                 <button
                   className="button primary"
                   onClick={() => setModal("login")}
                 >
-                  Organizer sign in
+                  {t("Organizer sign in")}
                 </button>
               )}
             </section>
@@ -800,15 +844,15 @@ function App() {
       {modal === "share" && (
         <div className="share-overlay">
           <section className="panel">
-            <h2>Share scoreboard</h2>
+            <h2>{t("Share scoreboard")}</h2>
             <input
               readOnly
-              aria-label="Scoreboard link"
+              aria-label={t("Scoreboard link")}
               onFocus={(e) => e.target.select()}
               value={location.origin + location.pathname + "?t=" + event.id}
             />
             <button className="button" onClick={() => setModal("")}>
-              Close
+              {t("Close")}
             </button>
           </section>
         </div>

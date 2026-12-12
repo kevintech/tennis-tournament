@@ -1,5 +1,9 @@
 # Courtline
 
+**Guía en español:** [Publicar en AWS Amplify, crear la cuenta e importar el Torneo del Pavo](docs/despliegue.md).
+
+Courtline follows the first supported device language (Spanish or English) and defaults to Spanish. The organizer and public menus offer a language selector. The browser remembers a manual selection.
+
 Courtline runs a singles tennis tournament from group play through a knockout final. The organizer records scores from a phone. Players open a shareable link to view standings, match scores, and the draw. Each event supports up to 128 players, subject to a 350 KB tournament record limit.
 
 ## Run the local demo
@@ -45,3 +49,13 @@ Self-registration is disabled in Cognito. Create the organizer in the user pool 
 - Open the tournament in two organizer tabs. Record a result in one, then try saving from the older tab before refreshing it. The API returns HTTP 409, preserving the newer change. Refresh the tournament and review the latest results before re-entering your correction.
 
 The API permits anonymous reads only at `GET /scoreboards/{id}` and only for started tournaments. Organizer routes require a Cognito access token for the **Organizers** group. DynamoDB checks the expected version during every write.
+
+## Import the Torneo del Pavo draft
+
+Keep the supplied player file at `imports/torneo-del-pavo.json` on the organizer's machine. A fresh clone requires a copy of this file from the original workspace. Running the local development server loads it as an editable demo draft. To create it in a deployed branch, install dependencies locally and use an AWS profile with `dynamodb:PutItem` on the branch's tournament table. The Lambda function's `EVENTS_TABLE` environment variable identifies the table. Substitute your profile, region and table name.
+
+```sh
+AWS_PROFILE=your-profile AWS_REGION=your-region node scripts/import-pavo.mjs 'your-table-name'
+```
+
+Sign in and open **Tournaments → Torneo del Pavo**. A repeated import preserves saved edits. Review the groups and rules before starting play.

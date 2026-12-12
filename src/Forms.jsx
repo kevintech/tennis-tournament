@@ -13,7 +13,21 @@ import {
 } from 'lucide-react'
 import { matches, updateScore, validateSetup } from './engine.js'
 import { changePassword, isDemo, login } from './store.js'
+import { roundLabel, t, translateError } from './language.js'
+import { LanguageSelect } from './LanguageSelect.jsx'
 import './forms.css'
+
+function localizeFieldError({ target }) {
+  const { validity } = target
+  let message
+  if (validity.badInput) message = t(target.type === 'date' ? 'Enter a valid date.' : 'Enter a number.')
+  else if (validity.valueMissing) message = t('Complete this field.')
+  else if (validity.typeMismatch) message = t('Enter a valid email address.')
+  else if (validity.rangeUnderflow) message = t('Enter a value of {min} or more.', { min: target.min })
+  else if (validity.rangeOverflow) message = t('Enter a value of {max} or less.', { max: target.max })
+  else if (validity.stepMismatch) message = t('Enter a whole number.')
+  target.setCustomValidity(message || '')
+}
 
 function Dialog({ title, icon: Icon, onClose, busy, wide = false, children }) {
   const ref = useRef(null)
@@ -37,6 +51,8 @@ function Dialog({ title, icon: Icon, onClose, busy, wide = false, children }) {
       className={`court-dialog${wide ? ' court-dialog-wide' : ''}`}
       ref={ref}
       aria-labelledby={titleId}
+      onInvalid={localizeFieldError}
+      onInput={(e) => e.target.setCustomValidity('')}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) onClose()
@@ -52,7 +68,7 @@ function Dialog({ title, icon: Icon, onClose, busy, wide = false, children }) {
           className="court-icon-button"
           onClick={onClose}
           disabled={busy}
-          aria-label="Close dialog"
+          aria-label={t('Close dialog')}
         >
           <X size={20} />
         </button>
@@ -66,7 +82,7 @@ function FormError({ error }) {
   return error ? (
     <div className="court-error" role="alert">
       <AlertCircle size={18} aria-hidden="true" />
-      {error}
+      {translateError(error)}
     </div>
   ) : null
 }
@@ -81,7 +97,11 @@ function defaultDate() {
 }
 
 function groupName(index) {
-  return index < 26 ? `Group ${String.fromCharCode(65 + index)}` : `Group ${index + 1}`
+  return t('Group {label}', { label: index < 26 ? String.fromCharCode(65 + index) : index + 1 })
+}
+
+function groupMatchLabel(count) {
+  return t(count === 1 ? '{count} group match' : '{count} group matches', { count })
 }
 
 function randomId() {
@@ -129,10 +149,9 @@ export function Setup({ event, onSave, onClose }) {
       .map((name) => name.trim())
       .filter(Boolean),
   }))
-  const groupMatches = rosters.reduce(
-    (total, { players }) => total + (players.length * (players.length - 1)) / 2,
-    0,
-  )
+  const matchesPerGroup = rosters.map(({ players }) => players.length * (players.length - 1) / 2)
+  const groupMatches = matchesPerGroup.reduce((total, count) => total + count, 0)
+  const qualifyingPlaces = groups.length * Number(details.advance || 0)
 
   function editDetail(field, value) {
     setDetails((prev) => ({ ...prev, [field]: value }))
@@ -183,7 +202,7 @@ export function Setup({ event, onSave, onClose }) {
 
   return (
     <Dialog
-      title={locked ? 'Tournament details' : event ? 'Edit tournament' : 'New tournament'}
+      title={t(locked ? 'Tournament details' : event ? 'Edit tournament' : 'New tournament')}
       icon={ClipboardList}
       busy={!!busy}
       onClose={onClose}
@@ -192,31 +211,31 @@ export function Setup({ event, onSave, onClose }) {
       <form onSubmit={submit} className="court-form">
         <div className="court-dialog-body">
           <fieldset className="court-section" disabled={!!busy || locked}>
-            <legend>Event details</legend>
+            <legend>{t('Event details')}</legend>
             <label className="court-field">
-              Tournament name
+              {t('Tournament name')}
               <input
                 autoComplete="off"
                 value={details.name}
                 onChange={(e) => editDetail('name', e.target.value)}
-                placeholder="e.g. Riverside Open"
+                placeholder={t('e.g. Riverside Open')}
                 required
               />
             </label>
             <div className="court-pair">
               <label className="court-field">
-                Venue{' '}
+                {t('Venue')}
                 <span className="court-input-icon">
                   <MapPin size={16} aria-hidden="true" />
                   <input
                     value={details.venue}
                     onChange={(e) => editDetail('venue', e.target.value)}
-                    placeholder="Club or location"
+                    placeholder={t('Club or location')}
                   />
                 </span>
               </label>
               <label className="court-field">
-                Tournament date
+                {t('Tournament date')}
                 <input
                   type="date"
                   value={details.date}
@@ -226,17 +245,17 @@ export function Setup({ event, onSave, onClose }) {
             </div>
           </fieldset>
           <fieldset className="court-section" disabled={!!busy || locked}>
-            <legend>Match format</legend>
+            <legend>{t('Match format')}</legend>
             <div className="court-pair">
               <label className="court-field">
-                Sets per match
+                {t('Sets per match')}
                 <select value={details.bestOf} onChange={(e) => editDetail('bestOf', Number(e.target.value))}>
-                  <option value={1}>Single tiebreak set</option>
-                  <option value={3}>Best of three tiebreak sets</option>
+                  <option value={1}>{t('Single tiebreak set')}</option>
+                  <option value={3}>{t('Best of three tiebreak sets')}</option>
                 </select>
               </label>
               <label className="court-field">
-                Qualifiers per group
+                {t('Qualifiers per group')}
                 <input
                   type="number"
                   min="1"
@@ -250,16 +269,15 @@ export function Setup({ event, onSave, onClose }) {
             </div>
           </fieldset>
           <fieldset className="court-section" disabled={!!busy || locked}>
-            <legend>Groups &amp; players</legend>
+            <legend>{t('Groups & players')}</legend>
             <p className="court-hint">
-              Enter one player per line. Standings use match wins, then set differential, then game
-              differential. Roster order breaks an exact tie.
+              {t('Enter one player per line. Standings use match wins, then set differential, then game differential. Roster order breaks an exact tie.')}
             </p>
             {groups.map((group, i) => (
               <div className="court-group" key={group.key}>
                 <div className="court-group-header">
                   <label className="court-field">
-                    Group name
+                    {t('Group name')}
                     <input
                       value={group.name}
                       placeholder={groupName(i)}
@@ -270,7 +288,7 @@ export function Setup({ event, onSave, onClose }) {
                     <button
                       className="court-icon-button"
                       type="button"
-                      aria-label={`Remove ${group.name || groupName(i)}`}
+                      aria-label={t('Remove {name}', { name: group.name || groupName(i) })}
                       onClick={() => setGroups((prev) => prev.filter((item) => item.key !== group.key))}
                     >
                       <X size={17} />
@@ -278,7 +296,7 @@ export function Setup({ event, onSave, onClose }) {
                   )}
                 </div>
                 <label className="court-field">
-                  Players
+                  {t('Players')}
                   <textarea
                     rows={3}
                     value={group.roster}
@@ -286,14 +304,15 @@ export function Setup({ event, onSave, onClose }) {
                   />
                 </label>
                 <div className="court-hint">
-                  {rosters[i].players.length} players ·{' '}
-                  {(rosters[i].players.length * (rosters[i].players.length - 1)) / 2} group matches
+                  {t(rosters[i].players.length === 1 ? '{count} player' : '{count} players', {
+                    count: rosters[i].players.length,
+                  })} · {groupMatchLabel(matchesPerGroup[i])}
                 </div>
               </div>
             ))}
             {!locked && (
               <button className="court-button court-secondary court-add" type="button" onClick={addGroup}>
-                <Plus size={16} /> Add group
+                <Plus size={16} /> {t('Add group')}
               </button>
             )}
           </fieldset>
@@ -301,10 +320,12 @@ export function Setup({ event, onSave, onClose }) {
             <Trophy size={20} aria-hidden="true" />
             <div>
               <strong>
-                {groupMatches} group matches · {groups.length * Number(details.advance || 0)} qualifying
-                places
+                {groupMatchLabel(groupMatches)} ·{' '}
+                {t(qualifyingPlaces === 1 ? '{count} qualifying place' : '{count} qualifying places', {
+                  count: qualifyingPlaces,
+                })}
               </strong>
-              <p>Starting play locks the roster and format and opens the public scoreboard.</p>
+              <p>{t('Starting play locks the roster and format and opens the public scoreboard.')}</p>
             </div>
           </div>
         </div>
@@ -312,16 +333,16 @@ export function Setup({ event, onSave, onClose }) {
         <div className="court-dialog-footer">
           {locked ? (
             <button className="court-button court-primary" type="button" onClick={onClose}>
-              Done
+              {t('Done')}
             </button>
           ) : (
             <>
               <button type="submit" className="court-button court-secondary" value="draft" disabled={!!busy}>
                 <Save size={16} />
-                {busy === 'draft' ? 'Saving…' : 'Save draft'}
+                {t(busy === 'draft' ? 'Saving…' : 'Save draft')}
               </button>
               <button type="submit" className="court-button court-primary" value="start" disabled={!!busy}>
-                {busy === 'start' ? 'Starting…' : 'Start tournament'} <ArrowRight size={16} />
+                {t(busy === 'start' ? 'Starting…' : 'Start tournament')} <ArrowRight size={16} />
               </button>
             </>
           )}
@@ -385,24 +406,24 @@ export function Score({ event, match, onSave, onClose }) {
   const previousMatches = preview ? matches(original) : []
   return (
     <Dialog
-      title={preview ? 'Confirm correction' : hasResult ? 'Correct score' : 'Enter score'}
+      title={t(preview ? 'Confirm correction' : hasResult ? 'Correct score' : 'Enter score')}
       icon={Trophy}
       onClose={onClose}
       busy={busy}
     >
       <form onSubmit={submit} className="court-form">
         <div className="court-dialog-body">
-          <p className="court-context">{pairing.round}</p>
+          <p className="court-context">{pairing.group === null ? roundLabel(pairing.round) : pairing.round}</p>
           {preview ? (
             <div className="court-confirm">
-              <p>This correction changes the draw. The following results will be cleared when you save.</p>
+              <p>{t('This correction changes the draw. The following results will be cleared when you save.')}</p>
               <ul>
                 {preview.cleared.map((id) => {
                   const prior = previousMatches.find((m) => m.id === id)
                   return (
                     <li key={id}>
-                      <strong>{prior?.round || 'Knockout match'}</strong>
-                      <span>{prior ? `${prior.a} vs ${prior.b}` : id}</span>
+                      <strong>{prior ? roundLabel(prior.round) : t('Knockout match')}</strong>
+                      <span>{prior ? t('{a} vs {b}', { a: prior.a, b: prior.b }) : id}</span>
                     </li>
                   )
                 })}
@@ -411,10 +432,10 @@ export function Score({ event, match, onSave, onClose }) {
           ) : (
             <>
               <div className="court-scores" style={{ '--set-count': rows.length }}>
-                <span className="court-col-label">Player</span>
+                <span className="court-col-label">{t('Player')}</span>
                 {rows.map((_, i) => (
                   <span className="court-col-label" key={i}>
-                    Set {i + 1}
+                    {t('Set {number}', { number: i + 1 })}
                   </span>
                 ))}
                 {[pairing.a, pairing.b].map((player, j) => (
@@ -430,7 +451,7 @@ export function Score({ event, match, onSave, onClose }) {
                         max="7"
                         step="1"
                         placeholder="–"
-                        aria-label={`${player}, set ${i + 1} games`}
+                        aria-label={t('{player}, set {number} games', { player, number: i + 1 })}
                         value={row[j]}
                         onChange={(e) => editCell(i, j, e.target.value)}
                         disabled={busy}
@@ -440,8 +461,9 @@ export function Score({ event, match, onSave, onClose }) {
                 ))}
               </div>
               <p className="court-hint">
-                Enter games won in each completed set.{rows.length > 1 && ' Leave any unplayed set blank.'} A
-                set ends at 6–0 through 6–4, 7–5 or 7–6.
+                {t('Enter games won in each completed set.')}{' '}
+                {rows.length > 1 && <>{t('Leave any unplayed set blank.')} </>}
+                {t('A set ends at 6–0 through 6–4, 7–5 or 7–6.')}
               </p>
             </>
           )}
@@ -461,11 +483,11 @@ export function Score({ event, match, onSave, onClose }) {
                 : onClose
             }
           >
-            {preview ? 'Back to score' : 'Cancel'}
+            {t(preview ? 'Back to score' : 'Cancel')}
           </button>
           <button type="submit" className="court-button court-primary" disabled={busy}>
             <Check size={17} />
-            {busy ? 'Saving…' : preview ? 'Confirm correction' : 'Save result'}
+            {t(busy ? 'Saving…' : preview ? 'Confirm correction' : 'Save result')}
           </button>
         </div>
       </form>
@@ -503,24 +525,25 @@ export function Login({ onSuccess, onClose }) {
   }
   return (
     <Dialog
-      title={newPassword ? 'Set your password' : 'Organizer sign-in'}
+      title={t(newPassword ? 'Set your password' : 'Organizer sign-in')}
       icon={KeyRound}
       onClose={onClose}
       busy={busy}
     >
       <form className="court-form" onSubmit={submit}>
         <div className="court-dialog-body">
+          <LanguageSelect />
           {isDemo && !newPassword ? (
             <p className="court-copy">
-              Open the demo organizer account to manage tournaments and enter scores on this device.
+              {t('Open the demo organizer account to manage tournaments and enter scores on this device.')}
             </p>
           ) : (
             <>
               {newPassword ? (
-                <p className="court-copy">Choose a permanent password for your organizer account.</p>
+                <p className="court-copy">{t('Choose a permanent password for your organizer account.')}</p>
               ) : (
                 <label className="court-field">
-                  Email address
+                  {t('Email address')}
                   <input
                     type="email"
                     autoComplete="username"
@@ -532,7 +555,7 @@ export function Login({ onSuccess, onClose }) {
                 </label>
               )}
               <label className="court-field">
-                {newPassword ? 'New password' : 'Password'}
+                {t(newPassword ? 'New password' : 'Password')}
                 <input
                   key={newPassword ? 'new' : 'current'}
                   type="password"
@@ -549,10 +572,10 @@ export function Login({ onSuccess, onClose }) {
         <FormError error={error} />
         <div className="court-dialog-footer">
           <button type="button" className="court-button court-secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="submit" className="court-button court-primary" disabled={busy}>
-            {busy ? 'Signing in…' : newPassword ? 'Set password' : isDemo ? 'Enter demo' : 'Sign in'}
+            {t(busy ? 'Signing in…' : newPassword ? 'Set password' : isDemo ? 'Enter demo' : 'Sign in')}
             <ArrowRight size={16} />
           </button>
         </div>

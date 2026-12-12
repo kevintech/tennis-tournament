@@ -18,8 +18,12 @@ function cloudAuth() {
 let initialized
 async function initDemo() {
   initialized ??= import('./sample.js').then(({ sampleEvent }) => {
-    const key = eventPrefix + sampleEvent.id
-    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(sampleEvent))
+    const events = [sampleEvent]
+    if (__LOCAL_DRAFT__) events.push({ ...__LOCAL_DRAFT__, version: 1 })
+    for (const event of events) {
+      const key = eventPrefix + event.id
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(event))
+    }
   })
   await initialized
 }

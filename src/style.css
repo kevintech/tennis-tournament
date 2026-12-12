@@ -37,6 +37,7 @@ aside {
   position: sticky;
   top: 0;
   height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }
@@ -99,11 +100,13 @@ nav button:hover:not(:disabled) {
 nav button:disabled {
   opacity: 0.45;
 }
+.rail-language {
+  margin-top: auto;
+}
 .rail-bottom {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-top: auto;
   border-top: 1px solid #e0e5da;
   padding: 21px 4px 0;
   font-size: 12px;
@@ -1001,6 +1004,7 @@ footer button {
 }
 .scoreboard-navigation {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   margin-top: 14px;
 }

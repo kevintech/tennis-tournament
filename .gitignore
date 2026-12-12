@@ -7,3 +7,5 @@ cdk.out/
 .env
 .env.local
 .superpowers/
+# Organizer-supplied rosters stay on the organizer's device.
+imports/torneo-del-pavo.json

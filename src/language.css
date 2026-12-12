@@ -1,0 +1,4 @@
+.language-select { display: grid; gap: 5px; margin: 14px 5px; color: #38513e; font-size: 12px; }
+.language-select span { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.language-select select { width: 100%; min-height: 38px; background: white; color: inherit; border: 1px solid #d3dccf; border-radius: 6px; padding-inline: 8px; }
+.language-select select:focus-visible { outline: 3px solid #91b447; outline-offset: 2px; }

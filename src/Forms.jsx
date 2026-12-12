@@ -1,0 +1,562 @@
+import React, { useEffect, useId, useRef, useState } from 'react'
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  ClipboardList,
+  KeyRound,
+  MapPin,
+  Plus,
+  Save,
+  Trophy,
+  X,
+} from 'lucide-react'
+import { matches, updateScore, validateSetup } from './engine.js'
+import { changePassword, isDemo, login } from './store.js'
+import './forms.css'
+
+function Dialog({ title, icon: Icon, onClose, busy, wide = false, children }) {
+  const ref = useRef(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const dialog = ref.current
+    const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    dialog.showModal()
+    document.body.style.overflow = 'hidden'
+    return () => {
+      dialog.close()
+      document.body.style.overflow = previousOverflow
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [])
+
+  return (
+    <dialog
+      className={`court-dialog${wide ? ' court-dialog-wide' : ''}`}
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) onClose()
+      }}
+    >
+      <div className="court-dialog-header">
+        <span className="court-dialog-icon">
+          <Icon size={22} aria-hidden="true" />
+        </span>
+        <h2 id={titleId}>{title}</h2>
+        <button
+          type="button"
+          className="court-icon-button"
+          onClick={onClose}
+          disabled={busy}
+          aria-label="Close dialog"
+        >
+          <X size={20} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+
+function FormError({ error }) {
+  return error ? (
+    <div className="court-error" role="alert">
+      <AlertCircle size={18} aria-hidden="true" />
+      {error}
+    </div>
+  ) : null
+}
+
+function defaultDate() {
+  const now = new Date()
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+function groupName(index) {
+  return index < 26 ? `Group ${String.fromCharCode(65 + index)}` : `Group ${index + 1}`
+}
+
+function randomId() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  // Local network previews can use getRandomValues even over HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function editableGroup(group) {
+  return { key: randomId(), name: group.name, roster: group.players.join('\n') }
+}
+
+export function Setup({ event, onSave, onClose }) {
+  const [original] = useState(
+    () =>
+      event || {
+        id: randomId(),
+        name: '',
+        venue: '',
+        date: defaultDate(),
+        started: false,
+        bestOf: 1,
+        advance: 1,
+        groups: [0, 1].map((i) => ({ name: groupName(i), players: [] })),
+        results: {},
+        version: 0,
+      },
+  )
+  const [details, setDetails] = useState(() => ({
+    name: original.name,
+    venue: original.venue || '',
+    date: original.date || '',
+    bestOf: original.bestOf,
+    advance: original.advance,
+  }))
+  const [groups, setGroups] = useState(() => original.groups.map(editableGroup))
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const locked = original.started
+  const rosters = groups.map((group, i) => ({
+    name: group.name.trim() || groupName(i),
+    players: group.roster
+      .split('\n')
+      .map((name) => name.trim())
+      .filter(Boolean),
+  }))
+  const groupMatches = rosters.reduce(
+    (total, { players }) => total + (players.length * (players.length - 1)) / 2,
+    0,
+  )
+
+  function editDetail(field, value) {
+    setDetails((prev) => ({ ...prev, [field]: value }))
+    setError('')
+  }
+
+  function editGroup(key, field, value) {
+    setGroups((prev) => prev.map((group) => (group.key === key ? { ...group, [field]: value } : group)))
+    setError('')
+  }
+
+  function addGroup() {
+    setGroups((prev) => {
+      const used = new Set(prev.map((group) => group.name.trim().toLowerCase()))
+      let next = 0
+      while (used.has(groupName(next).toLowerCase())) next++
+      return [...prev, editableGroup({ name: groupName(next), players: [] })]
+    })
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (busy || locked) return
+    const start = e.nativeEvent.submitter?.value === 'start'
+    const next = {
+      ...original,
+      ...details,
+      name: details.name.trim(),
+      venue: details.venue.trim(),
+      advance: Number(details.advance),
+      started: start,
+      groups: rosters,
+    }
+    setError('')
+    try {
+      if (!next.name) throw new Error('Enter a tournament name.')
+      if (!Number.isInteger(next.advance) || next.advance < 1)
+        throw new Error('Enter at least one qualifier per group.')
+      if (start) validateSetup(next)
+      setBusy(start ? 'start' : 'draft')
+      await onSave(next)
+    } catch (err) {
+      setError(err.message || 'The tournament could not be saved. Try again.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <Dialog
+      title={locked ? 'Tournament details' : event ? 'Edit tournament' : 'New tournament'}
+      icon={ClipboardList}
+      busy={!!busy}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit} className="court-form">
+        <div className="court-dialog-body">
+          <fieldset className="court-section" disabled={!!busy || locked}>
+            <legend>Event details</legend>
+            <label className="court-field">
+              Tournament name
+              <input
+                autoComplete="off"
+                value={details.name}
+                onChange={(e) => editDetail('name', e.target.value)}
+                placeholder="e.g. Riverside Open"
+                required
+              />
+            </label>
+            <div className="court-pair">
+              <label className="court-field">
+                Venue{' '}
+                <span className="court-input-icon">
+                  <MapPin size={16} aria-hidden="true" />
+                  <input
+                    value={details.venue}
+                    onChange={(e) => editDetail('venue', e.target.value)}
+                    placeholder="Club or location"
+                  />
+                </span>
+              </label>
+              <label className="court-field">
+                Tournament date
+                <input
+                  type="date"
+                  value={details.date}
+                  onChange={(e) => editDetail('date', e.target.value)}
+                />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="court-section" disabled={!!busy || locked}>
+            <legend>Match format</legend>
+            <div className="court-pair">
+              <label className="court-field">
+                Sets per match
+                <select value={details.bestOf} onChange={(e) => editDetail('bestOf', Number(e.target.value))}>
+                  <option value={1}>Single tiebreak set</option>
+                  <option value={3}>Best of three tiebreak sets</option>
+                </select>
+              </label>
+              <label className="court-field">
+                Qualifiers per group
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  value={details.advance}
+                  onChange={(e) => editDetail('advance', e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="court-section" disabled={!!busy || locked}>
+            <legend>Groups &amp; players</legend>
+            <p className="court-hint">
+              Enter one player per line. Standings use match wins, then set differential, then game
+              differential. Roster order breaks an exact tie.
+            </p>
+            {groups.map((group, i) => (
+              <div className="court-group" key={group.key}>
+                <div className="court-group-header">
+                  <label className="court-field">
+                    Group name
+                    <input
+                      value={group.name}
+                      placeholder={groupName(i)}
+                      onChange={(e) => editGroup(group.key, 'name', e.target.value)}
+                    />
+                  </label>
+                  {groups.length > 1 && !locked && (
+                    <button
+                      className="court-icon-button"
+                      type="button"
+                      aria-label={`Remove ${group.name || groupName(i)}`}
+                      onClick={() => setGroups((prev) => prev.filter((item) => item.key !== group.key))}
+                    >
+                      <X size={17} />
+                    </button>
+                  )}
+                </div>
+                <label className="court-field">
+                  Players
+                  <textarea
+                    rows={3}
+                    value={group.roster}
+                    onChange={(e) => editGroup(group.key, 'roster', e.target.value)}
+                  />
+                </label>
+                <div className="court-hint">
+                  {rosters[i].players.length} players ·{' '}
+                  {(rosters[i].players.length * (rosters[i].players.length - 1)) / 2} group matches
+                </div>
+              </div>
+            ))}
+            {!locked && (
+              <button className="court-button court-secondary court-add" type="button" onClick={addGroup}>
+                <Plus size={16} /> Add group
+              </button>
+            )}
+          </fieldset>
+          <div className="court-summary">
+            <Trophy size={20} aria-hidden="true" />
+            <div>
+              <strong>
+                {groupMatches} group matches · {groups.length * Number(details.advance || 0)} qualifying
+                places
+              </strong>
+              <p>Starting play locks the roster and format and opens the public scoreboard.</p>
+            </div>
+          </div>
+        </div>
+        <FormError error={error} />
+        <div className="court-dialog-footer">
+          {locked ? (
+            <button className="court-button court-primary" type="button" onClick={onClose}>
+              Done
+            </button>
+          ) : (
+            <>
+              <button type="submit" className="court-button court-secondary" value="draft" disabled={!!busy}>
+                <Save size={16} />
+                {busy === 'draft' ? 'Saving…' : 'Save draft'}
+              </button>
+              <button type="submit" className="court-button court-primary" value="start" disabled={!!busy}>
+                {busy === 'start' ? 'Starting…' : 'Start tournament'} <ArrowRight size={16} />
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export function Score({ event, match, onSave, onClose }) {
+  const [original] = useState(event)
+  const [pairing] = useState(match)
+  const hasResult = !!original.results[pairing.id]
+  const [rows, setRows] = useState(() =>
+    Array.from({ length: original.bestOf }, (_, i) =>
+      (original.results[pairing.id]?.sets[i] || ['', '']).map(String),
+    ),
+  )
+  const [error, setError] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  function editCell(setIndex, playerIndex, value) {
+    setRows((prev) =>
+      prev.map((row, i) => (i === setIndex ? row.map((cell, j) => (j === playerIndex ? value : cell)) : row)),
+    )
+    setError('')
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    setError('')
+    try {
+      let result = preview
+      if (!result) {
+        const last = rows.reduce((end, row, i) => (row.some((cell) => cell !== '') ? i + 1 : end), 0)
+        const played = rows.slice(0, last)
+        if (!played.length) throw new Error('Enter the games won by both players.')
+        if (played.some((row) => row.some((cell) => cell === '')))
+          throw new Error('Enter both game totals for each played set.')
+        result = updateScore(
+          original,
+          pairing.id,
+          played.map((row) => row.map(Number)),
+        )
+        if (result.cleared.length) {
+          setPreview(result)
+          return
+        }
+      }
+      setBusy(true)
+      await onSave(result.event)
+    } catch (err) {
+      setError(err.message || 'The score could not be saved. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const previousMatches = preview ? matches(original) : []
+  return (
+    <Dialog
+      title={preview ? 'Confirm correction' : hasResult ? 'Correct score' : 'Enter score'}
+      icon={Trophy}
+      onClose={onClose}
+      busy={busy}
+    >
+      <form onSubmit={submit} className="court-form">
+        <div className="court-dialog-body">
+          <p className="court-context">{pairing.round}</p>
+          {preview ? (
+            <div className="court-confirm">
+              <p>This correction changes the draw. The following results will be cleared when you save.</p>
+              <ul>
+                {preview.cleared.map((id) => {
+                  const prior = previousMatches.find((m) => m.id === id)
+                  return (
+                    <li key={id}>
+                      <strong>{prior?.round || 'Knockout match'}</strong>
+                      <span>{prior ? `${prior.a} vs ${prior.b}` : id}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ) : (
+            <>
+              <div className="court-scores" style={{ '--set-count': rows.length }}>
+                <span className="court-col-label">Player</span>
+                {rows.map((_, i) => (
+                  <span className="court-col-label" key={i}>
+                    Set {i + 1}
+                  </span>
+                ))}
+                {[pairing.a, pairing.b].map((player, j) => (
+                  <React.Fragment key={player}>
+                    <strong>{player}</strong>
+                    {rows.map((row, i) => (
+                      <input
+                        key={i}
+                        className="court-game"
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        max="7"
+                        step="1"
+                        placeholder="–"
+                        aria-label={`${player}, set ${i + 1} games`}
+                        value={row[j]}
+                        onChange={(e) => editCell(i, j, e.target.value)}
+                        disabled={busy}
+                      />
+                    ))}
+                  </React.Fragment>
+                ))}
+              </div>
+              <p className="court-hint">
+                Enter games won in each completed set.{rows.length > 1 && ' Leave any unplayed set blank.'} A
+                set ends at 6–0 through 6–4, 7–5 or 7–6.
+              </p>
+            </>
+          )}
+        </div>
+        <FormError error={error} />
+        <div className="court-dialog-footer">
+          <button
+            type="button"
+            className="court-button court-secondary"
+            disabled={busy}
+            onClick={
+              preview
+                ? () => {
+                    setPreview(null)
+                    setError('')
+                  }
+                : onClose
+            }
+          >
+            {preview ? 'Back to score' : 'Cancel'}
+          </button>
+          <button type="submit" className="court-button court-primary" disabled={busy}>
+            <Check size={17} />
+            {busy ? 'Saving…' : preview ? 'Confirm correction' : 'Save result'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export function Login({ onSuccess, onClose }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      let result
+      if (newPassword) result = await changePassword(password)
+      else if (isDemo) result = await login('demo', 'demo')
+      else result = await login(email.trim(), password)
+      if (result === 'NEW_PASSWORD_REQUIRED') {
+        setPassword('')
+        setNewPassword(true)
+      } else {
+        await onSuccess()
+      }
+    } catch (err) {
+      setError(err.message || 'Sign-in failed. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog
+      title={newPassword ? 'Set your password' : 'Organizer sign-in'}
+      icon={KeyRound}
+      onClose={onClose}
+      busy={busy}
+    >
+      <form className="court-form" onSubmit={submit}>
+        <div className="court-dialog-body">
+          {isDemo && !newPassword ? (
+            <p className="court-copy">
+              Open the demo organizer account to manage tournaments and enter scores on this device.
+            </p>
+          ) : (
+            <>
+              {newPassword ? (
+                <p className="court-copy">Choose a permanent password for your organizer account.</p>
+              ) : (
+                <label className="court-field">
+                  Email address
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={busy}
+                  />
+                </label>
+              )}
+              <label className="court-field">
+                {newPassword ? 'New password' : 'Password'}
+                <input
+                  key={newPassword ? 'new' : 'current'}
+                  type="password"
+                  autoComplete={newPassword ? 'new-password' : 'current-password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={busy}
+                />
+              </label>
+            </>
+          )}
+        </div>
+        <FormError error={error} />
+        <div className="court-dialog-footer">
+          <button type="button" className="court-button court-secondary" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="court-button court-primary" disabled={busy}>
+            {busy ? 'Signing in…' : newPassword ? 'Set password' : isDemo ? 'Enter demo' : 'Sign in'}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

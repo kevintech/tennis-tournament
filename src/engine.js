@@ -1,25 +1,31 @@
+import { formatOf } from './sports.js';
+
 export function validateSetup(event) {
+  const { doubles, pickleball } = formatOf(event);
   if (!event.name?.trim()) throw new Error('Enter a tournament name.');
-  if (![1, 3].includes(event.bestOf)) throw new Error('Choose one set or best of three sets.');
+  if (![1, 3].includes(event.bestOf)) {
+    throw new Error(pickleball ? 'Choose one game or best of three games.' : 'Choose one set or best of three sets.');
+  }
   if (!event.groups?.length) throw new Error('Add at least one group.');
   if (!Number.isInteger(event.advance) || event.advance < 1) {
     throw new Error('Choose a whole number of qualifiers per group.');
   }
+  const entrant = doubles ? 'team' : 'player';
   const names = new Set();
   for (const [index, group] of event.groups.entries()) {
     const label = group.name || `Group ${index + 1}`;
-    if (group.players.length < 2) throw new Error(`${label} needs at least two players.`);
+    if (group.players.length < 2) throw new Error(`${label} needs at least two ${entrant}s.`);
     if (event.advance > group.players.length) {
-      throw new Error(`${label} has fewer players than qualifying places.`);
+      throw new Error(`${label} has fewer ${entrant}s than qualifying places.`);
     }
     for (const player of group.players) {
       const name = player.trim().toLowerCase();
-      if (!name) throw new Error(`Enter a name for every player in ${label}.`);
-      if (names.has(name)) throw new Error(`Each player needs a unique name. Check “${player.trim()}”.`);
+      if (!name) throw new Error(`Enter a name for every ${entrant} in ${label}.`);
+      if (names.has(name)) throw new Error(`Each ${entrant} needs a unique name. Check “${player.trim()}”.`);
       names.add(name);
     }
   }
-  if (event.advance * event.groups.length < 2) throw new Error('At least two players must qualify.');
+  if (event.advance * event.groups.length < 2) throw new Error(`At least two ${entrant}s must qualify.`);
 }
 
 function match(event, id, a, b, group, round) {
@@ -83,6 +89,8 @@ export function matches(event) {
   return all;
 }
 
+// In pickleball the same score pairs represent points per game, so setDiff
+// counts games and gameDiff counts points. The ranking order stays the same.
 export function standings(event, index) {
   const rows = new Map(event.groups[index].players.map(name => [
     name, { name, wins: 0, losses: 0, setDiff: 0, gameDiff: 0 }
@@ -105,30 +113,40 @@ export function standings(event, index) {
   );
 }
 
-export function validateScore(sets, bestOf) {
+export function validateScore(sets, bestOf, format = {}) {
+  const { pickleball, pointsToWin } = formatOf(format);
   const target = bestOf === 3 ? 2 : 1;
-  if (!Array.isArray(sets) || !sets.length) throw new Error('Enter the completed set scores.');
+  const unit = pickleball ? 'game' : 'set';
+  if (!Array.isArray(sets) || !sets.length) throw new Error(`Enter the completed ${unit} scores.`);
   const wins = [0, 0];
   for (const pair of sets) {
-    if (wins.includes(target)) throw new Error('Remove any sets entered after the match was won.');
-    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger)) {
-      throw new Error('Enter two whole game scores for each set.');
+    if (wins.includes(target)) throw new Error(`Remove any ${unit}s entered after the match was won.`);
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isSafeInteger)) {
+      throw new Error(pickleball ? 'Enter two whole point scores for each game.' : 'Enter two whole game scores for each set.');
     }
     const high = Math.max(...pair);
     const low = Math.min(...pair);
-    if (!((high === 6 && low >= 0 && low <= 4) || (high === 7 && (low === 5 || low === 6)))) {
+    if (pickleball) {
+      // The game ends at the first two-point lead at or above the target.
+      if (low < 0 || high !== Math.max(pointsToWin, low + 2)) {
+        throw new Error(`Play to ${pointsToWin} points, win by two.`);
+      }
+    } else if (!((high === 6 && low >= 0 && low <= 4) || (high === 7 && (low === 5 || low === 6)))) {
       throw new Error('A set must end 6–0 through 6–4, 7–5 or 7–6.');
     }
     wins[pair[0] > pair[1] ? 0 : 1]++;
   }
-  if (!wins.includes(target)) throw new Error(`One player must win ${target === 1 ? 'one set' : 'two sets'}.`);
+  if (!wins.includes(target)) {
+    const required = target === 1 ? `one ${unit}` : `two ${unit}s`;
+    throw new Error(`Win ${required} to finish the match.`);
+  }
 }
 
 export function updateScore(event, id, sets) {
   if (!event.started) throw new Error('Start the tournament before recording a score.');
   const pairing = matches(event).find(m => m.id === id);
-  if (!pairing?.a || !pairing.b) throw new Error('This match needs two confirmed players.');
-  validateScore(sets, event.bestOf);
+  if (!pairing?.a || !pairing.b) throw new Error('This match needs two confirmed opponents.');
+  validateScore(sets, event.bestOf, event);
   const result = { a: pairing.a, b: pairing.b, sets: sets.map(pair => [...pair]), at: new Date().toISOString() };
   const updated = { ...event, results: { ...event.results, [id]: result } };
   const cleared = [];

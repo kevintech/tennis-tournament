@@ -198,3 +198,52 @@ test('preserves the played final if reseeding only reverses its two players', ()
   });
   assert.equal(engine.matches(change.event).at(-1).winner, 'Blair');
 });
+
+test('pickleball games end on the first two-point lead at or above the target', () => {
+  for (const target of [11, 15, 21]) {
+    const tournament = event({ sport: 'pickleball', discipline: 'singles', pointsToWin: target });
+    for (const pair of [[target, 0], [target - 2, target], [target + 1, target - 1], [32, 34]]) {
+      const played = score(tournament, 'g-0-0-1', [pair]);
+      assert.equal(engine.matches(played)[0].winner, pair[0] > pair[1] ? 'Alex' : 'Blair');
+    }
+    for (const pair of [[6, 0], [target, -1], [target - 1, 0], [target, target - 1],
+      [target, target], [target + 1, target - 2], [target, 0.5]]) {
+      assert.throws(() => score(tournament, 'g-0-0-1', [pair]));
+    }
+  }
+});
+
+test('pickleball doubles rank by games then points and reseed the final on correction', () => {
+  let tournament = event({
+    sport: 'pickleball', discipline: 'doubles', pointsToWin: 11, bestOf: 3,
+    groups: [{ name: 'A', players: ['Alex / Sam', 'Lee / Jo', 'Ada / Bea'] }]
+  });
+  for (const sets of [[[11, 0]], [[11, 0], [9, 11]], [[11, 3], [11, 1], [11, 0]]]) {
+    assert.throws(() => score(tournament, 'g-0-0-1', sets));
+  }
+  tournament = score(tournament, 'g-0-0-1', [[11, 9], [12, 10]]);
+  tournament = score(tournament, 'g-0-1-2', [[11, 0], [11, 0]]);
+  tournament = score(tournament, 'g-0-0-2', [[0, 11], [11, 9], [11, 13]]);
+  assert.deepEqual(engine.standings(tournament, 0).map(r => [r.name, r.setDiff, r.gameDiff]), [
+    ['Alex / Sam', 1, -7], ['Lee / Jo', 0, 18], ['Ada / Bea', -1, -11]
+  ]);
+  tournament = score(tournament, 'k-0-0', [[11, 7], [11, 5]]);
+  assert.equal(engine.matches(tournament).at(-1).winner, 'Alex / Sam');
+  const correction = engine.updateScore(tournament, 'g-0-0-2', [[0, 11], [0, 11]]);
+  assert.deepEqual(correction.cleared, ['k-0-0']);
+  assert.deepEqual(engine.standings(correction.event, 0).map(r => r.name), ['Lee / Jo', 'Ada / Bea', 'Alex / Sam']);
+});
+
+test('padel and tennis doubles advance fixed teams using tiebreak sets', () => {
+  for (const sport of ['padel', 'tennis']) {
+    let tournament = event({ sport, discipline: 'doubles', advance: 1, groups: [
+      { name: 'A', players: ['A / B', 'C / D'] }, { name: 'B', players: ['E / F', 'G / H'] }
+    ] });
+    engine.validateSetup(tournament);
+    assert.throws(() => score(tournament, 'g-0-0-1', [[11, 5]]));
+    tournament = score(tournament, 'g-0-0-1', [[6, 7]]);
+    tournament = score(tournament, 'g-1-0-1', [[7, 5]]);
+    tournament = score(tournament, 'k-0-0', [[6, 3]]);
+    assert.equal(engine.matches(tournament).at(-1).winner, 'C / D');
+  }
+});

@@ -25,6 +25,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { formatOf, sports } from "./sports.js";
 import { matches, standings } from "./engine";
 import {
   listEvents,
@@ -55,7 +56,7 @@ const pages = [
 const initials = (name) =>
   name
     ?.trim()
-    .split(/\s+/)
+    .split(/[\s/&]+/).filter(Boolean)
     .map((s) => s[0])
     .slice(0, 2)
     .join("") || "–";
@@ -70,8 +71,17 @@ const dateLabel = (value) =>
         },
       )
     : "";
-const gameLabel = (event) =>
-  t(event.bestOf === 3 ? "Best of three sets" : "Single set");
+function sportLabel(event) {
+  const { sport, doubles } = formatOf(event);
+  return `${t(sports[sport].label)} · ${t(doubles ? "Doubles" : "Singles")}`;
+}
+function gameLabel(event) {
+  const { pickleball, pointsToWin } = formatOf(event);
+  if (pickleball) {
+    return t(event.bestOf === 3 ? "Best of three games to {points}" : "One game to {points}", { points: pointsToWin });
+  }
+  return t(event.bestOf === 3 ? "Best of three sets" : "Single set");
+}
 function Brand() {
   return (
     <div className="brand">
@@ -80,11 +90,11 @@ function Brand() {
     </div>
   );
 }
-function CourtArt() {
+function CourtArt({ sport }) {
   return (
-    <div className="court-art" aria-hidden="true">
+    <div className={`court-art ${sport}`} aria-hidden="true">
       <div className="court-shadow"></div>
-      <div className="tennis-court">
+      <div className="court-lines">
         <i />
         <i />
         <b />
@@ -168,6 +178,7 @@ function MatchList({ rows, onPick, admin }) {
   );
 }
 function Table({ event, group, setGroup, compact = false }) {
+  const { doubles, pickleball } = formatOf(event);
   const rows = standings(event, group);
   return (
     <>
@@ -186,15 +197,15 @@ function Table({ event, group, setGroup, compact = false }) {
         <thead>
           <tr>
             <th>#</th>
-            <th>{t("Player")}</th>
+            <th>{t(doubles ? "Team" : "Player")}</th>
             <th title={t("Wins")} aria-label={t("Wins")}>
               {t("W")}
             </th>
             <th title={t("Losses")} aria-label={t("Losses")}>
               {t("L")}
             </th>
-            {!compact && <th>{t("Sets ±")}</th>}
-            <th>{t("Game ±")}</th>
+            {!compact && <th>{t(pickleball ? "Games ±" : "Sets ±")}</th>}
+            <th>{t(pickleball ? "Points ±" : "Game ±")}</th>
           </tr>
         </thead>
         <tbody>
@@ -226,7 +237,7 @@ function Table({ event, group, setGroup, compact = false }) {
         <span className="lime-dot" />
         {t(
           event.advance === 1
-            ? "The top player advances to the bracket"
+            ? (doubles ? "The top team advances to the bracket" : "The top player advances to the bracket")
             : "Top {count} advance to the bracket",
           { count: event.advance },
         )}
@@ -317,6 +328,7 @@ function App() {
     setPick(m);
     setModal("score");
   }
+  const doubles = event && formatOf(event).doubles;
   const all = event?.started ? matches(event) : [],
     groups = all.filter((m) => m.group != null),
     knock = all.filter((m) => m.group == null),
@@ -501,7 +513,7 @@ function App() {
                 </h1>
               </div>
               <section className="hero">
-                <CourtArt />
+                <CourtArt sport={event.sport ?? "tennis"} />
                 <div className="hero-text">
                   <span className="live">
                     <i />
@@ -527,9 +539,9 @@ function App() {
                     <span className="stage-dot" />
                     {t(stage)}
                     <span className="sep">/</span>
-                    {t("Singles")}
+                    <span>{sportLabel(event)}</span>
                     <span className="sep">/</span>
-                    {gameLabel(event)}
+                    <span>{gameLabel(event)}</span>
                   </span>
                 </div>
               </section>
@@ -556,7 +568,7 @@ function App() {
                     {[
                       [
                         Users,
-                        "Players",
+                        doubles ? "Teams" : "Players",
                         event.groups.reduce((n, g) => n + g.players.length, 0),
                         "Registered",
                       ],
@@ -686,8 +698,8 @@ function App() {
                     <label className="search">
                       <Search size={15} />
                       <input
-                        placeholder={t("Find a player")}
-                        aria-label={t("Find a player")}
+                        placeholder={t(doubles ? "Find a team" : "Find a player")}
+                        aria-label={t(doubles ? "Find a team" : "Find a player")}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                       />
@@ -771,7 +783,7 @@ function App() {
                       <div>
                         <strong>{e.name}</strong>
                         <small>
-                          {t(e.started ? "Started" : "Draft")} ·{" "}
+                          {t(e.started ? "Started" : "Draft")} · {sportLabel(e)} ·{" "}
                           {t(
                             e.groups.length === 1
                               ? "{count} group"
@@ -786,7 +798,7 @@ function App() {
                 ) : (
                   <div className="empty">
                     {t(
-                      "Create your first tournament to set up groups and players.",
+                      "Create your first tournament to set up groups and rosters.",
                     )}
                   </div>
                 )}

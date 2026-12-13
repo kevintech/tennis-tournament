@@ -304,6 +304,7 @@ footer i {
   margin: 16px 0 12px;
 }
 .hero-stage {
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 11px;
   font-weight: 550;
@@ -328,7 +329,7 @@ footer i {
   overflow: hidden;
   pointer-events: none;
 }
-.tennis-court,
+.court-lines,
 .court-shadow {
   position: absolute;
   width: 78%;
@@ -349,24 +350,24 @@ footer i {
   box-shadow: 0 0 0 11px #183f30;
   border: 0;
 }
-.tennis-court i {
+.court-lines i {
   position: absolute;
   inset: 12% 0;
   border-block: 2px solid #d3e2b2;
 }
-.tennis-court i + i {
+.court-lines i + i {
   inset: 12% 22%;
   border: 0;
   border-inline: 2px solid #cddbab;
 }
-.tennis-court b {
+.court-lines b {
   position: absolute;
   top: 50%;
   left: 22%;
   width: 56%;
   border-top: 2px solid #d3e2b2;
 }
-.tennis-court em {
+.court-lines em {
   position: absolute;
   left: 50%;
   top: -4%;
@@ -404,6 +405,35 @@ footer i {
 }
 .ball b {
   left: 64%;
+}
+.padel .court-lines i:first-child,
+.pickleball .court-lines i:first-child,
+.pickleball .ball > * {
+  display: none;
+}
+.padel .court-lines i + i {
+  inset: 0 15%;
+}
+.padel .court-lines b {
+  left: 15%;
+  width: 70%;
+}
+.pickleball .court-lines i + i {
+  inset: 0 34%;
+  background: #173f3633;
+}
+.pickleball .court-lines b {
+  left: 0;
+  width: 100%;
+  border: 0;
+  height: 2px;
+  background: linear-gradient(to right, #d3e2b2 34%, transparent 34% 66%, #d3e2b2 66%);
+}
+.pickleball .ball::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #627a28 2px, transparent 3px) center / 11px 11px;
 }
 .stats {
   display: grid;
@@ -876,6 +906,12 @@ footer button {
   .stat > b {
     font-size: 27px;
   }
+  .hero-stage .sep:nth-last-child(2) {
+    display: none;
+  }
+  .hero-stage > span:last-child {
+    flex-basis: 100%;
+  }
   .hero {
     min-height: 187px;
   }
@@ -970,9 +1006,6 @@ footer button {
   display: none;
 }
 @media (max-width: 620px) {
-  .hero-stage {
-    flex-wrap: wrap;
-  }
   .mobile-wordmark {
     display: block;
     font-size: 19px;

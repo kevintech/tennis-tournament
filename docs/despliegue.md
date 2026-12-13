@@ -31,6 +31,12 @@ El backend crea Cognito, API Gateway, Lambda y DynamoDB. El proceso genera `ampl
 3. Añade el usuario al grupo **Organizers**, respetando las mayúsculas. Abre Courtline, inicia sesión con la contraseña temporal y establece la definitiva.
 4. Para crear un torneo desde cero, abre **Torneos**, elige **Nuevo torneo** y guarda un borrador mientras preparas los grupos.
 
+### Elegir el deporte y la modalidad
+
+En **Formato de los partidos**, elige tenis o pickleball para individuales o dobles, o pádel para dobles. Escribe un jugador o una pareja fija por línea, por ejemplo `Alex / Sam`. Cada pareja ocupa una plaza y permanece unida durante todo el torneo.
+
+En tenis y pádel se registran los juegos de cada set. En pickleball se registran los puntos de cada juego a 11, 15 o 21, con dos de ventaja. Puedes elegir un set o juego único o el mejor de tres. Revisa la lista y el formato antes de iniciar el torneo, ya que después quedan fijos. Los torneos anteriores siguen siendo de tenis individual.
+
 ## 3. Cargar el borrador del Torneo del Pavo
 
 Este paso es opcional. La lista de jugadores está en el archivo local `imports/torneo-del-pavo.json` del equipo donde se preparó el torneo. En otro equipo, copia ese archivo a la misma ruta dentro del proyecto. Git lo ignora para que el listado no se publique en GitHub.

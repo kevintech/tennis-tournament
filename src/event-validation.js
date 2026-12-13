@@ -1,3 +1,4 @@
+import { formatOf } from "./sports.js";
 import { matches, validateScore, validateSetup } from "./engine.js";
 
 const isObject = (value) =>
@@ -15,6 +16,9 @@ export function validateEvent(event) {
       "date",
       "started",
       "version",
+      "sport",
+      "discipline",
+      "pointsToWin",
       "bestOf",
       "advance",
       "groups",
@@ -34,6 +38,7 @@ export function validateEvent(event) {
   ) {
     throw new Error("Invalid tournament details.");
   }
+  const { doubles } = formatOf(event);
   let players = 0;
   for (const group of event.groups) {
     if (
@@ -42,12 +47,12 @@ export function validateEvent(event) {
       !Array.isArray(group.players) ||
       !group.players.every(isName)
     ) {
-      throw new Error("Each group needs a name and a list of player names.");
+      throw new Error("Each group needs a name and a list of entries.");
     }
     players += group.players.length;
   }
   if (players > 128)
-    throw new Error("A tournament supports up to 128 players.");
+    throw new Error(doubles ? "A tournament supports up to 128 teams." : "A tournament supports up to 128 players.");
   const scores = Object.entries(event.results);
   if (!event.started) {
     if (scores.length) throw new Error("Start play before recording results.");
@@ -64,13 +69,13 @@ export function validateEvent(event) {
     ) {
       throw new Error("Invalid match result.");
     }
-    validateScore(score.sets, event.bestOf);
+    validateScore(score.sets, event.bestOf, event);
   }
   const draw = new Map(matches(event).map((match) => [match.id, match]));
   for (const [id, score] of scores) {
     const match = draw.get(id);
     if (!match || match.a !== score.a || match.b !== score.b) {
-      throw new Error("A saved result must match the players in the draw.");
+      throw new Error("A saved result must match the entries in the draw.");
     }
   }
 }

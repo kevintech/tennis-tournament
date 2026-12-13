@@ -11,6 +11,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react'
+import { formatOf, pointTargets, sports } from './sports.js'
 import { matches, updateScore, validateSetup } from './engine.js'
 import { changePassword, isDemo, login } from './store.js'
 import { roundLabel, t, translateError } from './language.js'
@@ -135,6 +136,9 @@ export function Setup({ event, onSave, onClose }) {
     name: original.name,
     venue: original.venue || '',
     date: original.date || '',
+    sport: original.sport ?? 'tennis',
+    discipline: original.discipline ?? 'singles',
+    pointsToWin: original.pointsToWin ?? 11,
     bestOf: original.bestOf,
     advance: original.advance,
   }))
@@ -142,6 +146,18 @@ export function Setup({ event, onSave, onClose }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const locked = original.started
+  const doubles = details.discipline === 'doubles'
+  const pickleball = details.sport === 'pickleball'
+  const disciplines = sports[details.sport].disciplines
+
+  function changeSport(sport) {
+    setDetails((prev) => ({
+      ...prev, sport, discipline: sports[sport].disciplines[0],
+      bestOf: sport === 'padel' ? 3 : 1,
+    }))
+    setError('')
+  }
+
   const rosters = groups.map((group, i) => ({
     name: group.name.trim() || groupName(i),
     players: group.roster
@@ -185,6 +201,7 @@ export function Setup({ event, onSave, onClose }) {
       started: start,
       groups: rosters,
     }
+    if (!pickleball) delete next.pointsToWin
     setError('')
     try {
       if (!next.name) throw new Error('Enter a tournament name.')
@@ -248,12 +265,41 @@ export function Setup({ event, onSave, onClose }) {
             <legend>{t('Match format')}</legend>
             <div className="court-pair">
               <label className="court-field">
-                {t('Sets per match')}
-                <select value={details.bestOf} onChange={(e) => editDetail('bestOf', Number(e.target.value))}>
-                  <option value={1}>{t('Single tiebreak set')}</option>
-                  <option value={3}>{t('Best of three tiebreak sets')}</option>
+                {t('Sport')}
+                <select value={details.sport} onChange={(e) => changeSport(e.target.value)}>
+                  {Object.entries(sports).map(([key, sport]) => (
+                    <option key={key} value={key}>{t(sport.label)}</option>
+                  ))}
                 </select>
               </label>
+              <label className="court-field">
+                {t('Discipline')}
+                <select value={details.discipline} disabled={disciplines.length === 1}
+                  onChange={(e) => editDetail('discipline', e.target.value)}>
+                  {disciplines.map((key) => (
+                    <option key={key} value={key}>{t(key === 'doubles' ? 'Doubles' : 'Singles')}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="court-pair">
+              <label className="court-field">
+                {t(pickleball ? 'Games per match' : 'Sets per match')}
+                <select value={details.bestOf} onChange={(e) => editDetail('bestOf', Number(e.target.value))}>
+                  <option value={1}>{t(pickleball ? 'Single game' : 'Single tiebreak set')}</option>
+                  <option value={3}>{t(pickleball ? 'Best of three games' : 'Best of three tiebreak sets')}</option>
+                </select>
+              </label>
+              {pickleball && (
+                <label className="court-field">
+                  {t('Points per game')}
+                  <select value={details.pointsToWin} onChange={(e) => editDetail('pointsToWin', Number(e.target.value))}>
+                    {pointTargets.map((points) => (
+                      <option key={points} value={points}>{t('{points} points, win by two', { points })}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="court-field">
                 {t('Qualifiers per group')}
                 <input
@@ -269,9 +315,13 @@ export function Setup({ event, onSave, onClose }) {
             </div>
           </fieldset>
           <fieldset className="court-section" disabled={!!busy || locked}>
-            <legend>{t('Groups & players')}</legend>
+            <legend>{t(doubles ? 'Groups & teams' : 'Groups & players')}</legend>
             <p className="court-hint">
-              {t('Enter one player per line. Standings use match wins, then set differential, then game differential. Roster order breaks an exact tie.')}
+              {t(doubles ? 'Enter one fixed team per line, e.g. Alex / Sam.' : 'Enter one player per line.')}{" "}
+              {t(pickleball
+                ? 'Rank by match wins, then game differential, then point differential.'
+                : 'Rank by match wins, then set differential, then game differential.')}{" "}
+              {t('Roster order breaks an exact tie.')}
             </p>
             {groups.map((group, i) => (
               <div className="court-group" key={group.key}>
@@ -296,7 +346,7 @@ export function Setup({ event, onSave, onClose }) {
                   )}
                 </div>
                 <label className="court-field">
-                  {t('Players')}
+                  {t(doubles ? 'Teams' : 'Players')}
                   <textarea
                     rows={3}
                     value={group.roster}
@@ -304,7 +354,9 @@ export function Setup({ event, onSave, onClose }) {
                   />
                 </label>
                 <div className="court-hint">
-                  {t(rosters[i].players.length === 1 ? '{count} player' : '{count} players', {
+                  {t(doubles
+                    ? (rosters[i].players.length === 1 ? '{count} team' : '{count} teams')
+                    : (rosters[i].players.length === 1 ? '{count} player' : '{count} players'), {
                     count: rosters[i].players.length,
                   })} · {groupMatchLabel(matchesPerGroup[i])}
                 </div>
@@ -355,6 +407,7 @@ export function Setup({ event, onSave, onClose }) {
 export function Score({ event, match, onSave, onClose }) {
   const [original] = useState(event)
   const [pairing] = useState(match)
+  const { pickleball, doubles, pointsToWin } = formatOf(original)
   const hasResult = !!original.results[pairing.id]
   const [rows, setRows] = useState(() =>
     Array.from({ length: original.bestOf }, (_, i) =>
@@ -381,9 +434,8 @@ export function Score({ event, match, onSave, onClose }) {
       if (!result) {
         const last = rows.reduce((end, row, i) => (row.some((cell) => cell !== '') ? i + 1 : end), 0)
         const played = rows.slice(0, last)
-        if (!played.length) throw new Error('Enter the games won by both players.')
         if (played.some((row) => row.some((cell) => cell === '')))
-          throw new Error('Enter both game totals for each played set.')
+          throw new Error(pickleball ? 'Enter both point totals for each played game.' : 'Enter both game totals for each played set.')
         result = updateScore(
           original,
           pairing.id,
@@ -432,10 +484,10 @@ export function Score({ event, match, onSave, onClose }) {
           ) : (
             <>
               <div className="court-scores" style={{ '--set-count': rows.length }}>
-                <span className="court-col-label">{t('Player')}</span>
+                <span className="court-col-label">{t(doubles ? 'Team' : 'Player')}</span>
                 {rows.map((_, i) => (
                   <span className="court-col-label" key={i}>
-                    {t('Set {number}', { number: i + 1 })}
+                    {t(pickleball ? 'Game {number}' : 'Set {number}', { number: i + 1 })}
                   </span>
                 ))}
                 {[pairing.a, pairing.b].map((player, j) => (
@@ -448,10 +500,10 @@ export function Score({ event, match, onSave, onClose }) {
                         type="number"
                         inputMode="numeric"
                         min="0"
-                        max="7"
+                        max={pickleball ? undefined : 7}
                         step="1"
                         placeholder="–"
-                        aria-label={t('{player}, set {number} games', { player, number: i + 1 })}
+                        aria-label={t(pickleball ? '{player}, game {number} points' : '{player}, set {number} games', { player, number: i + 1 })}
                         value={row[j]}
                         onChange={(e) => editCell(i, j, e.target.value)}
                         disabled={busy}
@@ -461,9 +513,12 @@ export function Score({ event, match, onSave, onClose }) {
                 ))}
               </div>
               <p className="court-hint">
-                {t('Enter games won in each completed set.')}{' '}
-                {rows.length > 1 && <>{t('Leave any unplayed set blank.')} </>}
-                {t('A set ends at 6–0 through 6–4, 7–5 or 7–6.')}
+                {pickleball ? (
+                  <>{t('Enter points for each completed game.')} {t('Play to {points} points, win by two.', { points: pointsToWin })}</>
+                ) : (
+                  <>{t('Enter games won in each completed set.')} {t('A set ends at 6–0 through 6–4, 7–5 or 7–6.')}</>
+                )}{' '}
+                {rows.length > 1 && t(pickleball ? 'Leave any unplayed game blank.' : 'Leave any unplayed set blank.')}
               </p>
             </>
           )}

@@ -4,7 +4,21 @@
 
 Courtline follows the first supported device language (Spanish or English) and defaults to Spanish. The organizer and public menus offer a language selector. The browser remembers a manual selection.
 
-Courtline runs a singles tennis tournament from group play through a knockout final. The organizer records scores from a phone. Players open a shareable link to view standings, match scores, and the draw. Each event supports up to 128 players, subject to a 350 KB tournament record limit.
+Courtline runs tennis, pickleball and padel tournaments from group play through a knockout final. Organizers record scores from a phone. Players open a shareable link to view standings, match scores and the draw.
+
+## Choose a sport
+
+| Sport | Entries | Match format |
+| --- | --- | --- |
+| Tennis | Singles or fixed doubles | One tiebreak set or best of three sets |
+| Pickleball | Singles or fixed doubles | One game or best of three games to 11, 15 or 21 points, win by two |
+| Padel | Fixed doubles | One tiebreak set or best of three sets |
+
+Enter one player or team per line. For doubles, use a unique team name such as `Alex / Sam`. Each line counts as one entry for standings, qualification and the draw. Partners stay together throughout the tournament. Each event supports up to 128 entries, subject to a 350 KB tournament record limit.
+
+For pickleball, enter points for each completed game. At a target of 11, a 10–10 tie can finish 12–10 or continue until one side leads by two. Standings use match wins, game differential, then point differential. For tennis and padel, enter games won in each set. Standings use match wins, set differential, then game differential. Roster order breaks exact ties in all sports.
+
+You can change the sport and format while the event is a draft. Review the roster before starting play, especially if switching between singles and doubles. Starting play locks the format and entries. Existing events without a sport remain tennis singles.
 
 ## Run the local demo
 
@@ -40,7 +54,7 @@ Self-registration is disabled in Cognito. Create the organizer in the user pool 
 1. Find the user pool ID in the branch's Amplify authentication resources or in `auth.user_pool_id` in its generated `amplify_outputs.json`. In the same AWS region, open that pool in Amazon Cognito.
 2. Under **Users**, create a user with the organizer's email address. Mark the email address verified once you have confirmed ownership. Have Cognito email an invitation and temporary password.
 3. Add the user to the existing **Organizers** group. Sign in at the Amplify app's root URL and enter a new password when prompted.
-4. Create a tournament, enter the groups and players, then start play. Use **Share scoreboard** to copy the stable player link. Anyone with that link can view the published tournament.
+4. Create a tournament, enter the groups and players or teams, then start play. Use **Share scoreboard** to copy the stable player link. Anyone with that link can view the published tournament.
 
 ## Verify access and concurrent edits
 

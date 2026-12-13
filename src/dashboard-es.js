@@ -1,4 +1,10 @@
 export default {
+  "Best of three games to {points}": "Al mejor de tres juegos a {points}",
+  "One game to {points}": "Un juego a {points}",
+  "Games ±": "Juegos ±",
+  "Points ±": "Puntos ±",
+  "Find a team": "Buscar pareja",
+  "The top team advances to the bracket": "La primera pareja del grupo pasa al cuadro final",
   Overview: "Resumen",
   Matches: "Partidos",
   Standings: "Clasificación",
@@ -80,8 +86,8 @@ export default {
   Draft: "Borrador",
   "{count} group": "{count} grupo",
   "{count} groups": "{count} grupos",
-  "Create your first tournament to set up groups and players.":
-    "Crea tu primer torneo para añadir los grupos y los jugadores.",
+  "Create your first tournament to set up groups and rosters.":
+    "Crea tu primer torneo para añadir los grupos y los participantes.",
   "Scoreboard unavailable": "Marcador no disponible",
   "Check the link or ask the organizer whether play has started.":
     "Revisa el enlace o pregunta al organizador si el torneo ya ha empezado.",

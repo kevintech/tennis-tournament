@@ -1,3 +1,4 @@
+import { formatOf } from '../../src/sports.js'
 import { validateEvent } from '../../src/event-validation.js'
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
@@ -21,7 +22,7 @@ function isOrganizer(request: GatewayRequest) {
   return claims?.token_use === 'access' && names.includes('Organizers')
 }
 
-function writeCondition(event: { version: number, started: boolean, groups: unknown[], bestOf: number, advance: number }) {
+function writeCondition(event: { version: number, started: boolean, groups: unknown[], bestOf: number, advance: number, sport?: string, discipline?: string, pointsToWin?: number }) {
   if (!event.version) return { ConditionExpression: 'attribute_not_exists(id)' }
   const names: Record<string, string> = { '#version': 'version', '#started': 'started' }
   const values: Record<string, unknown> = { ':expected': event.version, ':draft': false }
@@ -30,7 +31,20 @@ function writeCondition(event: { version: number, started: boolean, groups: unkn
     // A draft may start with its final setup. A published event must keep its original draw.
     Object.assign(names, { '#groups': 'groups', '#bestOf': 'bestOf', '#advance': 'advance' })
     Object.assign(values, { ':groups': event.groups, ':bestOf': event.bestOf, ':advance': event.advance })
-    lock += ' OR (#groups = :groups AND #bestOf = :bestOf AND #advance = :advance)'
+    const { sport, discipline, pointsToWin } = formatOf(event)
+    Object.assign(names, { '#sport': 'sport', '#discipline': 'discipline' })
+    Object.assign(values, { ':sport': sport, ':discipline': discipline })
+    // Only the original tennis singles defaults can match missing attributes.
+    const sportLock = sport === 'tennis' ? '(attribute_not_exists(#sport) OR #sport = :sport)' : '#sport = :sport'
+    const disciplineLock = discipline === 'singles'
+      ? '(attribute_not_exists(#discipline) OR #discipline = :discipline)' : '#discipline = :discipline'
+    let rules = `${sportLock} AND ${disciplineLock}`
+    if (pointsToWin !== undefined) {
+      names['#points'] = 'pointsToWin'
+      values[':points'] = pointsToWin
+      rules += ' AND #points = :points'
+    }
+    lock += ` OR (#groups = :groups AND #bestOf = :bestOf AND #advance = :advance AND ${rules})`
   }
   return { ConditionExpression: `#version = :expected AND (${lock})`, ExpressionAttributeNames: names, ExpressionAttributeValues: values }
 }
